@@ -1,0 +1,855 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+-- ==========================================
+-- یاریدەدەرێ لڤاندنا UI ل سەر شاشەیێ (Drag)
+-- ==========================================
+local function makeDraggable(guiObject: GuiObject)
+	local dragging = false
+	local dragInput: InputObject? = nil
+	local dragStart = Vector2.zero
+	local startPos = guiObject.Position
+
+	local function update(input: InputObject)
+		local delta = input.Position - dragStart
+		guiObject.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+
+	guiObject.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = guiObject.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	guiObject.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			update(input)
+		end
+	end)
+end
+
+-- ==========================================
+-- 1. ڕەنگێ Rainbow و ناڤێ Sohayb ل سەر سەرێ تە ب تنێ
+-- ==========================================
+local rainbowColor = Color3.fromRGB(255, 0, 0)
+local hue = 0
+local rainbowLabels: { TextLabel } = {}
+
+local function registerRainbowLabel(lbl: TextLabel)
+	table.insert(rainbowLabels, lbl)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	hue = (hue + dt * 0.25) % 1
+	rainbowColor = Color3.fromHSV(hue, 1, 1)
+
+	for i = #rainbowLabels, 1, -1 do
+		local lbl = rainbowLabels[i]
+		if lbl and lbl.Parent then
+			lbl.TextColor3 = rainbowColor
+		else
+			table.remove(rainbowLabels, i)
+		end
+	end
+end)
+
+local function attachMySohaybTag(character: Model)
+	task.spawn(function()
+		local head = character:WaitForChild("Head", 10)
+		if not head or not head:IsA("BasePart") then return end
+
+		local old = head:FindFirstChild("SohaybRainbowTag")
+		if old then old:Destroy() end
+
+		local billboard = Instance.new("BillboardGui")
+		billboard.Name = "SohaybRainbowTag"
+		billboard.Size = UDim2.new(0, 180, 0, 36)
+		billboard.StudsOffset = Vector3.new(0, 2.6, 0)
+		billboard.AlwaysOnTop = true
+		billboard.Parent = head
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundTransparency = 1
+		label.Text = "Sohayb"
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextStrokeTransparency = 0.2
+		label.TextColor3 = rainbowColor
+		label.Parent = billboard
+		registerRainbowLabel(label)
+	end)
+end
+
+-- ==========================================
+-- 2. پانێلا سیستەمێ Sohayb
+-- ==========================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "SohaybSystemGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = playerGui
+
+-- نیشاندانا نامەیا "creat by sohayb" ل دەستپێکا هەر سترانەکێ
+local songBanner = Instance.new("TextLabel")
+songBanner.Size = UDim2.new(0, 240, 0, 34)
+songBanner.Position = UDim2.new(0.5, -120, 0.14, 0)
+songBanner.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+songBanner.BackgroundTransparency = 1
+songBanner.TextTransparency = 1
+songBanner.Font = Enum.Font.GothamBlack
+songBanner.TextSize = 15
+songBanner.Text = "creat by sohayb"
+songBanner.ZIndex = 30
+songBanner.Parent = gui
+registerRainbowLabel(songBanner)
+
+local bannerCorner = Instance.new("UICorner")
+bannerCorner.CornerRadius = UDim.new(0, 8)
+bannerCorner.Parent = songBanner
+
+local bannerToken = 0
+local function showCreatedBySohayb()
+	bannerToken += 1
+	local myToken = bannerToken
+
+	songBanner.Text = "creat by sohayb"
+	songBanner.TextColor3 = rainbowColor
+
+	local fadeInBg = TweenService:Create(songBanner, TweenInfo.new(0.25), {
+		BackgroundTransparency = 0.15,
+		TextTransparency = 0
+	})
+	fadeInBg:Play()
+
+	task.delay(1.8, function()
+		if myToken ~= bannerToken then return end
+		local fadeOut = TweenService:Create(songBanner, TweenInfo.new(0.35), {
+			BackgroundTransparency = 1,
+			TextTransparency = 1
+		})
+		fadeOut:Play()
+	end)
+end
+
+-- شاشەیا ڕەش یا دەستپێکێ (3 چرکە)
+local loadBg = Instance.new("Frame")
+loadBg.Size = UDim2.new(1, 0, 1, 0)
+loadBg.Position = UDim2.new(0, 0, 0, 0)
+loadBg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+loadBg.BorderSizePixel = 0
+loadBg.ZIndex = 20
+loadBg.Parent = gui
+
+local loadCenterText = Instance.new("TextLabel")
+loadCenterText.Size = UDim2.new(0.8, 0, 0, 50)
+loadCenterText.Position = UDim2.new(0.1, 0, 0.5, -25)
+loadCenterText.BackgroundTransparency = 1
+loadCenterText.Font = Enum.Font.GothamBlack
+loadCenterText.TextSize = 24
+loadCenterText.Text = "Load... Sohayb"
+loadCenterText.ZIndex = 21
+loadCenterText.Parent = loadBg
+registerRainbowLabel(loadCenterText)
+
+local bottomBadiniText = Instance.new("TextLabel")
+bottomBadiniText.Size = UDim2.new(0.92, 0, 0, 36)
+bottomBadiniText.Position = UDim2.new(0.04, 0, 1, -56)
+bottomBadiniText.BackgroundTransparency = 1
+bottomBadiniText.Font = Enum.Font.GothamBold
+bottomBadiniText.TextSize = 15
+bottomBadiniText.TextColor3 = Color3.fromRGB(235, 235, 240)
+bottomBadiniText.TextWrapped = true
+bottomBadiniText.Text = "چاڤەڕێ بە... سیستەمێ Sohayb دهێتە بارکرن"
+bottomBadiniText.ZIndex = 21
+bottomBadiniText.Parent = loadBg
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 86, 0, 34)
+toggleBtn.Position = UDim2.new(0, 12, 0.5, -17)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 12
+toggleBtn.Text = "Sohayb"
+toggleBtn.Visible = false
+toggleBtn.Parent = gui
+makeDraggable(toggleBtn)
+
+local panel = Instance.new("Frame")
+panel.Size = UDim2.new(0, 248, 0, 336)
+panel.Position = UDim2.new(0, 108, 0.5, -168)
+panel.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+panel.BorderSizePixel = 0
+panel.Visible = false
+panel.Parent = gui
+makeDraggable(panel)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -12, 0, 26)
+title.Position = UDim2.new(0, 6, 0, 4)
+title.BackgroundTransparency = 1
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.Text = "Sohayb (بکێشە بۆ لڤاندنێ)"
+title.Parent = panel
+registerRainbowLabel(title)
+
+-- ==========================================
+-- Fly Admin + Fly Speed
+-- ==========================================
+local flying = false
+local flySpeed = 60
+local bv: BodyVelocity? = nil
+local bg: BodyGyro? = nil
+
+local flyBtn = Instance.new("TextButton")
+flyBtn.Size = UDim2.new(1, -12, 0, 26)
+flyBtn.Position = UDim2.new(0, 6, 0, 32)
+flyBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+flyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.TextSize = 12
+flyBtn.Text = "Fly Admin: نەچالاک"
+flyBtn.Parent = panel
+
+local flySpeedBox = Instance.new("TextBox")
+flySpeedBox.Size = UDim2.new(0.62, -8, 0, 26)
+flySpeedBox.Position = UDim2.new(0, 6, 0, 62)
+flySpeedBox.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+flySpeedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+flySpeedBox.Font = Enum.Font.Gotham
+flySpeedBox.TextSize = 12
+flySpeedBox.Text = "60"
+flySpeedBox.PlaceholderText = "سرعا فلای"
+flySpeedBox.ClearTextOnFocus = false
+flySpeedBox.Parent = panel
+
+local flySpeedBtn = Instance.new("TextButton")
+flySpeedBtn.Size = UDim2.new(0.38, -6, 0, 26)
+flySpeedBtn.Position = UDim2.new(0.62, 2, 0, 62)
+flySpeedBtn.BackgroundColor3 = Color3.fromRGB(60, 45, 130)
+flySpeedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+flySpeedBtn.Font = Enum.Font.GothamBold
+flySpeedBtn.TextSize = 11
+flySpeedBtn.Text = "Fly Speed"
+flySpeedBtn.Parent = panel
+
+local function stopFly()
+	flying = false
+	flyBtn.Text = "Fly Admin: نەچالاک"
+	if bv then bv:Destroy(); bv = nil end
+	if bg then bg:Destroy(); bg = nil end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.PlatformStand = false end
+end
+
+local function startFly()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hum then return end
+
+	stopFly()
+	flying = true
+	flyBtn.Text = "Fly Admin: چالاک"
+	hum.PlatformStand = true
+
+	bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+
+	bg = Instance.new("BodyGyro")
+	bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+	bg.P = 9e4
+	bg.CFrame = root.CFrame
+	bg.Parent = root
+end
+
+flySpeedBtn.MouseButton1Click:Connect(function()
+	local val = tonumber(flySpeedBox.Text)
+	if val and val > 0 then
+		flySpeed = math.clamp(val, 10, 300)
+	end
+end)
+
+flyBtn.MouseButton1Click:Connect(function()
+	if flying then stopFly() else startFly() end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.F then
+		if flying then stopFly() else startFly() end
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if flying and bv and bg and bv.Parent and bv.Parent:IsA("BasePart") then
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local moveDir = hum.MoveDirection
+			local camLook = camera.CFrame.LookVector
+			local vel = Vector3.zero
+			if moveDir.Magnitude > 0 then
+				local dir = moveDir + Vector3.new(0, camLook.Y * 0.45, 0)
+				if dir.Magnitude > 0 then
+					vel = dir.Unit * flySpeed
+				end
+			end
+			bv.Velocity = vel
+			local pos = bv.Parent.Position
+			bg.CFrame = CFrame.lookAt(pos, pos + camLook)
+		end
+	end
+end)
+
+-- WalkSpeed
+local speedBox = Instance.new("TextBox")
+speedBox.Size = UDim2.new(0.62, -8, 0, 26)
+speedBox.Position = UDim2.new(0, 6, 0, 92)
+speedBox.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+speedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedBox.Font = Enum.Font.Gotham
+speedBox.TextSize = 12
+speedBox.Text = "16"
+speedBox.PlaceholderText = "WalkSpeed"
+speedBox.ClearTextOnFocus = false
+speedBox.Parent = panel
+
+local speedBtn = Instance.new("TextButton")
+speedBtn.Size = UDim2.new(0.38, -6, 0, 26)
+speedBtn.Position = UDim2.new(0.62, 2, 0, 92)
+speedBtn.BackgroundColor3 = Color3.fromRGB(45, 90, 160)
+speedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedBtn.Font = Enum.Font.GothamBold
+speedBtn.TextSize = 12
+speedBtn.Text = "Speed"
+speedBtn.Parent = panel
+
+local currentSpeed = 16
+
+local function applySpeed()
+	local val = tonumber(speedBox.Text)
+	if val and val > 0 then
+		currentSpeed = math.clamp(val, 4, 250)
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = currentSpeed
+		end
+	end
+end
+
+speedBtn.MouseButton1Click:Connect(applySpeed)
+
+-- Hitbox Size
+local hitboxBox = Instance.new("TextBox")
+hitboxBox.Size = UDim2.new(0.62, -8, 0, 26)
+hitboxBox.Position = UDim2.new(0, 6, 0, 122)
+hitboxBox.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+hitboxBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+hitboxBox.Font = Enum.Font.Gotham
+hitboxBox.TextSize = 12
+hitboxBox.Text = "2"
+hitboxBox.PlaceholderText = "Size"
+hitboxBox.ClearTextOnFocus = false
+hitboxBox.Parent = panel
+
+local hitboxBtn = Instance.new("TextButton")
+hitboxBtn.Size = UDim2.new(0.38, -6, 0, 26)
+hitboxBtn.Position = UDim2.new(0.62, 2, 0, 122)
+hitboxBtn.BackgroundColor3 = Color3.fromRGB(160, 55, 55)
+hitboxBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+hitboxBtn.Font = Enum.Font.GothamBold
+hitboxBtn.TextSize = 12
+hitboxBtn.Text = "Hitbox"
+hitboxBtn.Parent = panel
+
+local hitboxSizeVal = 2
+
+local function updateAllHitboxes(sizeNum: number)
+	hitboxSizeVal = math.clamp(sizeNum, 1, 40)
+	local newSize = Vector3.new(hitboxSizeVal, hitboxSizeVal, hitboxSizeVal)
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local root = plr.Character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				pcall(function()
+					root.Size = newSize
+					root.Transparency = hitboxSizeVal > 2 and 0.65 or 1
+					root.CanCollide = false
+				end)
+			end
+		end
+	end
+end
+
+hitboxBtn.MouseButton1Click:Connect(function()
+	local val = tonumber(hitboxBox.Text)
+	if val and val > 0 then
+		updateAllHitboxes(val)
+	end
+end)
+
+-- Move Player
+local targetBox = Instance.new("TextBox")
+targetBox.Size = UDim2.new(0.56, -8, 0, 26)
+targetBox.Position = UDim2.new(0, 6, 0, 152)
+targetBox.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+targetBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+targetBox.Font = Enum.Font.Gotham
+targetBox.TextSize = 11
+targetBox.Text = ""
+targetBox.PlaceholderText = "ناڤێ پڵەیەری"
+targetBox.ClearTextOnFocus = false
+targetBox.Parent = panel
+
+local movePlayerBtn = Instance.new("TextButton")
+movePlayerBtn.Size = UDim2.new(0.44, -6, 0, 26)
+movePlayerBtn.Position = UDim2.new(0.56, 2, 0, 152)
+movePlayerBtn.BackgroundColor3 = Color3.fromRGB(35, 115, 165)
+movePlayerBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+movePlayerBtn.Font = Enum.Font.GothamBold
+movePlayerBtn.TextSize = 11
+movePlayerBtn.Text = "Move Player"
+movePlayerBtn.Parent = panel
+
+local function findPlayerByName(query: string): Player?
+	local q = string.lower(query)
+	if q == "" then return nil end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			if string.find(string.lower(plr.Name), q, 1, true)
+				or string.find(string.lower(plr.DisplayName), q, 1, true) then
+				return plr
+			end
+		end
+	end
+	return nil
+end
+
+movePlayerBtn.MouseButton1Click:Connect(function()
+	local target = findPlayerByName(targetBox.Text)
+	local tChar = target and target.Character
+	local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+	local myChar = player.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+	if tRoot and tRoot:IsA("BasePart") and myRoot and myRoot:IsA("BasePart") then
+		stopFly()
+		myRoot.Anchored = false
+		myRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3.5)
+	end
+end)
+
+-- ==========================================
+-- 3. بەشێ سترانان + لیستا فرەهـ + نامەیا "creat by sohayb"
+-- ==========================================
+local currentSound = Instance.new("Sound")
+currentSound.Name = "SohaybMusicPlayer"
+currentSound.Looped = true
+currentSound.Volume = 0.7
+currentSound.Parent = SoundService
+
+local savedSongs = {
+	{ name = "سترانا 1", id = "138855158852614" },
+	{ name = "سترانا 2", id = "102616343336371" },
+	{ name = "سترانا 3", id = "74034501108599" },
+	{ name = "سترانا 4", id = "128715303988843" },
+	{ name = "سترانا 5", id = "137852833270339" },
+	{ name = "سترانا 6", id = "1837849285" },
+	{ name = "سترانا 7", id = "1843497734" },
+	{ name = "سترانا 8", id = "1845554017" },
+	{ name = "سترانا 9", id = "1836009266" },
+	{ name = "سترانا 10", id = "1846078529" },
+	{ name = "سترانا 11", id = "1838982894" },
+	{ name = "سترانا 12", id = "1841827651" },
+	{ name = "سترانا 13", id = "1835298395" },
+	{ name = "سترانا 14", id = "1840319608" },
+	{ name = "سترانا 15", id = "1842241524" },
+	{ name = "سترانا 16", id = "1837467172" },
+	{ name = "سترانا 17", id = "1844234747" },
+	{ name = "سترانا 18", id = "1836826252" },
+	{ name = "سترانا 19", id = "1845063937" },
+	{ name = "سترانا 20", id = "1839481690" },
+	{ name = "سترانا 21", id = "1842897154" },
+	{ name = "سترانا 22", id = "1836247358" },
+	{ name = "سترانا 23", id = "1841251659" },
+	{ name = "سترانا 24", id = "1838015950" },
+	{ name = "سترانا 25", id = "1844816927" },
+	{ name = "سترانا 26", id = "1835681661" },
+	{ name = "سترانا 27", id = "1840768957" },
+	{ name = "سترانا 28", id = "1843219488" },
+	{ name = "سترانا 29", id = "1837124891" },
+	{ name = "سترانا 30", id = "1845912834" },
+}
+
+local soundIdBox = Instance.new("TextBox")
+soundIdBox.Size = UDim2.new(0.62, -8, 0, 26)
+soundIdBox.Position = UDim2.new(0, 6, 0, 182)
+soundIdBox.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+soundIdBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+soundIdBox.Font = Enum.Font.Gotham
+soundIdBox.TextSize = 11
+soundIdBox.Text = ""
+soundIdBox.PlaceholderText = "کۆدێ سترانێ (ID)"
+soundIdBox.ClearTextOnFocus = false
+soundIdBox.Parent = panel
+
+local playSoundBtn = Instance.new("TextButton")
+playSoundBtn.Size = UDim2.new(0.38, -6, 0, 26)
+playSoundBtn.Position = UDim2.new(0.62, 2, 0, 182)
+playSoundBtn.BackgroundColor3 = Color3.fromRGB(45, 145, 70)
+playSoundBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+playSoundBtn.Font = Enum.Font.GothamBold
+playSoundBtn.TextSize = 11
+playSoundBtn.Text = "Play & Save"
+playSoundBtn.Parent = panel
+
+local songsBtn = Instance.new("TextButton")
+songsBtn.Size = UDim2.new(1, -12, 0, 26)
+songsBtn.Position = UDim2.new(0, 6, 0, 212)
+songsBtn.BackgroundColor3 = Color3.fromRGB(95, 55, 150)
+songsBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+songsBtn.Font = Enum.Font.GothamBold
+songsBtn.TextSize = 11
+songsBtn.Text = "سترانێن خەزنکری (Saved)"
+songsBtn.Parent = panel
+
+local songsMenu = Instance.new("Frame")
+songsMenu.Size = UDim2.new(0, 206, 0, 240)
+songsMenu.Position = UDim2.new(1, 8, 0, 96)
+songsMenu.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+songsMenu.BorderSizePixel = 0
+songsMenu.Visible = false
+songsMenu.Parent = panel
+makeDraggable(songsMenu)
+
+local songsTitle = Instance.new("TextLabel")
+songsTitle.Size = UDim2.new(1, -12, 0, 24)
+songsTitle.Position = UDim2.new(0, 6, 0, 4)
+songsTitle.BackgroundTransparency = 1
+songsTitle.TextXAlignment = Enum.TextXAlignment.Left
+songsTitle.Font = Enum.Font.GothamBold
+songsTitle.TextSize = 12
+songsTitle.TextColor3 = Color3.fromRGB(215, 170, 255)
+songsTitle.Text = "سترانێن خەزنکری"
+songsTitle.Parent = songsMenu
+
+local songsScroll = Instance.new("ScrollingFrame")
+songsScroll.Size = UDim2.new(1, -12, 1, -66)
+songsScroll.Position = UDim2.new(0, 6, 0, 30)
+songsScroll.BackgroundTransparency = 1
+songsScroll.BorderSizePixel = 0
+songsScroll.ScrollBarThickness = 4
+songsScroll.Parent = songsMenu
+
+local stopSoundBtn = Instance.new("TextButton")
+stopSoundBtn.Size = UDim2.new(1, -12, 0, 26)
+stopSoundBtn.Position = UDim2.new(0, 6, 1, -32)
+stopSoundBtn.BackgroundColor3 = Color3.fromRGB(150, 45, 45)
+stopSoundBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+stopSoundBtn.Font = Enum.Font.GothamBold
+stopSoundBtn.TextSize = 11
+stopSoundBtn.Text = "Stop Music"
+stopSoundBtn.Parent = songsMenu
+
+stopSoundBtn.MouseButton1Click:Connect(function()
+	currentSound:Stop()
+end)
+
+local songButtons: { TextButton } = {}
+
+local function playSongId(rawId: string)
+	local cleanId = string.match(rawId, "%d+")
+	if not cleanId then return end
+	showCreatedBySohayb()
+	currentSound.SoundId = "rbxassetid://" .. cleanId
+	currentSound:Play()
+end
+
+local function rebuildSavedSongsList()
+	for _, btn in ipairs(songButtons) do
+		btn:Destroy()
+	end
+	table.clear(songButtons)
+
+	local rowHeight = 25
+	for idx, item in ipairs(savedSongs) do
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, -6, 0, 22)
+		btn.Position = UDim2.new(0, 0, 0, (idx - 1) * rowHeight)
+		btn.BackgroundColor3 = Color3.fromRGB(36, 36, 48)
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 10
+		btn.Text = item.name .. " (" .. item.id .. ")"
+		btn.Parent = songsScroll
+		table.insert(songButtons, btn)
+
+		btn.MouseButton1Click:Connect(function()
+			soundIdBox.Text = item.id
+			playSongId(item.id)
+		end)
+	end
+
+	songsScroll.CanvasSize = UDim2.new(0, 0, 0, #savedSongs * rowHeight)
+end
+
+rebuildSavedSongsList()
+
+playSoundBtn.MouseButton1Click:Connect(function()
+	local cleanId = string.match(soundIdBox.Text, "%d+")
+	if not cleanId then return end
+
+	playSongId(cleanId)
+
+	local alreadyExists = false
+	for _, item in ipairs(savedSongs) do
+		if item.id == cleanId then
+			alreadyExists = true
+			break
+		end
+	end
+
+	if not alreadyExists and #savedSongs < 50 then
+		table.insert(savedSongs, {
+			name = "سترانا " .. tostring(#savedSongs + 1),
+			id = cleanId
+		})
+		rebuildSavedSongsList()
+	end
+end)
+
+songsBtn.MouseButton1Click:Connect(function()
+	songsMenu.Visible = not songsMenu.Visible
+end)
+
+-- ==========================================
+-- 4. دوگما Admin و مینۆیا دوگمەیێن ئەدمینی
+-- ==========================================
+local adminBtn = Instance.new("TextButton")
+adminBtn.Size = UDim2.new(1, -12, 0, 26)
+adminBtn.Position = UDim2.new(0, 6, 0, 242)
+adminBtn.BackgroundColor3 = Color3.fromRGB(165, 105, 25)
+adminBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+adminBtn.Font = Enum.Font.GothamBold
+adminBtn.TextSize = 12
+adminBtn.Text = "Admin"
+adminBtn.Parent = panel
+
+local adminMenu = Instance.new("Frame")
+adminMenu.Size = UDim2.new(0, 175, 0, 152)
+adminMenu.Position = UDim2.new(1, 8, 0, 0)
+adminMenu.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+adminMenu.BorderSizePixel = 0
+adminMenu.Visible = false
+adminMenu.Parent = panel
+makeDraggable(adminMenu)
+
+local adminTitle = Instance.new("TextLabel")
+adminTitle.Size = UDim2.new(1, -12, 0, 24)
+adminTitle.Position = UDim2.new(0, 6, 0, 4)
+adminTitle.BackgroundTransparency = 1
+adminTitle.TextXAlignment = Enum.TextXAlignment.Left
+adminTitle.Font = Enum.Font.GothamBold
+adminTitle.TextSize = 12
+adminTitle.TextColor3 = Color3.fromRGB(255, 200, 90)
+adminTitle.Text = "Admin Menu"
+adminTitle.Parent = adminMenu
+
+-- Noclip
+local noclipEnabled = false
+local noclipBtn = Instance.new("TextButton")
+noclipBtn.Size = UDim2.new(1, -12, 0, 26)
+noclipBtn.Position = UDim2.new(0, 6, 0, 32)
+noclipBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 48)
+noclipBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+noclipBtn.Font = Enum.Font.GothamBold
+noclipBtn.TextSize = 11
+noclipBtn.Text = "Noclip: نەچالاک"
+noclipBtn.Parent = adminMenu
+
+RunService.Stepped:Connect(function()
+	if noclipEnabled and player.Character then
+		for _, part in ipairs(player.Character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+			end
+		end
+	end
+end)
+
+noclipBtn.MouseButton1Click:Connect(function()
+	noclipEnabled = not noclipEnabled
+	noclipBtn.Text = noclipEnabled and "Noclip: چالاک" or "Noclip: نەچالاک"
+end)
+
+-- Jump Boost
+local highJump = false
+local jumpBtn = Instance.new("TextButton")
+jumpBtn.Size = UDim2.new(1, -12, 0, 26)
+jumpBtn.Position = UDim2.new(0, 6, 0, 62)
+jumpBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 48)
+jumpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+jumpBtn.Font = Enum.Font.GothamBold
+jumpBtn.TextSize = 11
+jumpBtn.Text = "Jump+: نەچالاک"
+jumpBtn.Parent = adminMenu
+
+local function applyJumpBoost(state: boolean)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	hum.UseJumpPower = true
+	hum.JumpPower = state and 90 or 50
+end
+
+jumpBtn.MouseButton1Click:Connect(function()
+	highJump = not highJump
+	jumpBtn.Text = highJump and "Jump+: چالاک" or "Jump+: نەچالاک"
+	applyJumpBoost(highJump)
+end)
+
+-- Reset Speed
+local resetSpeedBtn = Instance.new("TextButton")
+resetSpeedBtn.Size = UDim2.new(1, -12, 0, 26)
+resetSpeedBtn.Position = UDim2.new(0, 6, 0, 92)
+resetSpeedBtn.BackgroundColor3 = Color3.fromRGB(50, 75, 120)
+resetSpeedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetSpeedBtn.Font = Enum.Font.GothamBold
+resetSpeedBtn.TextSize = 11
+resetSpeedBtn.Text = "Reset Speed"
+resetSpeedBtn.Parent = adminMenu
+
+resetSpeedBtn.MouseButton1Click:Connect(function()
+	currentSpeed = 16
+	speedBox.Text = "16"
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = 16
+	end
+end)
+
+-- Reset Health
+local resetCharBtn = Instance.new("TextButton")
+resetCharBtn.Size = UDim2.new(1, -12, 0, 24)
+resetCharBtn.Position = UDim2.new(0, 6, 0, 122)
+resetCharBtn.BackgroundColor3 = Color3.fromRGB(130, 45, 45)
+resetCharBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetCharBtn.Font = Enum.Font.GothamBold
+resetCharBtn.TextSize = 11
+resetCharBtn.Text = "Reset Health"
+resetCharBtn.Parent = adminMenu
+
+resetCharBtn.MouseButton1Click:Connect(function()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Health = 0
+	end
+end)
+
+adminBtn.MouseButton1Click:Connect(function()
+	adminMenu.Visible = not adminMenu.Visible
+end)
+
+-- دوگما ئیمۆجیێن ڕاقی
+local emotesLoaded = false
+
+local fancyEmotesBtn = Instance.new("TextButton")
+fancyEmotesBtn.Size = UDim2.new(1, -12, 0, 30)
+fancyEmotesBtn.Position = UDim2.new(0, 6, 0, 274)
+fancyEmotesBtn.BackgroundColor3 = Color3.fromRGB(115, 50, 160)
+fancyEmotesBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+fancyEmotesBtn.Font = Enum.Font.GothamBold
+fancyEmotesBtn.TextSize = 12
+fancyEmotesBtn.Text = "ئیمۆجیێن ڕاقی"
+fancyEmotesBtn.Parent = panel
+
+fancyEmotesBtn.MouseButton1Click:Connect(function()
+	if emotesLoaded then return end
+	emotesLoaded = true
+	fancyEmotesBtn.Text = "ئیمۆجیێن ڕاقی (چالاک بوو)"
+	fancyEmotesBtn.BackgroundColor3 = Color3.fromRGB(45, 145, 70)
+
+	task.spawn(function()
+		pcall(function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/Gazer-Ha/Free-emote/refs/heads/main/Delta%20mad%20stuffs"))()
+		end)
+	end)
+end)
+
+local function onCharacterAdded(char: Model)
+	stopFly()
+	noclipEnabled = false
+	noclipBtn.Text = "Noclip: نەچالاک"
+	attachMySohaybTag(char)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if hum then
+		hum.PlatformStand = false
+		if currentSpeed ~= 16 then
+			hum.WalkSpeed = currentSpeed
+		end
+		if highJump then
+			applyJumpBoost(true)
+		end
+	end
+end
+
+if player.Character then
+	onCharacterAdded(player.Character)
+end
+player.CharacterAdded:Connect(onCharacterAdded)
+
+toggleBtn.MouseButton1Click:Connect(function()
+	panel.Visible = not panel.Visible
+	if not panel.Visible then
+		adminMenu.Visible = false
+		songsMenu.Visible = false
+	end
+end)
+
+-- تەواوبوونا 3 چرکەیان و ڤەکرنا پانێلا Sohayb
+task.spawn(function()
+	loadCenterText.Text = "Load... Sohayb"
+	bottomBadiniText.Text = "چاڤەڕێ بە... سیستەمێ Sohayb دهێتە بارکرن"
+	task.wait(1.5)
+	loadCenterText.Text = "Wait... Sohayb"
+	bottomBadiniText.Text = "هێشتا چاڤەڕێ بە... خەریکێ ئامادەکرنێ یە"
+	task.wait(1.5)
+	loadBg.Visible = false
+	toggleBtn.Visible = true
+	panel.Visible = true
+end)
